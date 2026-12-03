@@ -311,7 +311,7 @@ function puantajHtml() {
   for (let i = 0; i < ilk; i++) hucre += '<button class="gun bos" type="button" tabindex="-1" aria-hidden="true"></button>';
   for (let d = 1; d <= gunSayisi; d++) {
     let c = 0, kayit = 0;
-    D.plakalar.forEach((p) => { const r = (D.puantaj[p + '|' + ya] || {})[d]; if (r) { kayit++; if (r.durum === 'Ç') c++; } });
+    D.plakalar.forEach((p) => { const r = (D.puantaj[p + '|' + ya] || {})[d]; if (r) { kayit++; if (r.durum === 'Ç' || r.durum === 'Y') c++; } });
     const sinif = c ? 'c' : (kayit ? 't' : '');
     const hs = ((ilk + d - 1) % 7) >= 5 ? ' hs' : '';
     hucre += '<button class="gun ' + sinif + hs + (d === bugunGunu ? ' bugun' : '') + '" type="button" data-act="gun" data-n="' + d + '" aria-label="' + d + ' ' + AYLAR[S.pAy - 1] + ', ' + c + ' araç çalıştı">' +
@@ -321,7 +321,7 @@ function puantajHtml() {
     '<div class="kart" style="display:flex;flex-direction:column;gap:12px">' +
     '<div class="takvim">' + GUN_ADLARI.map((g, i) => '<div class="gun-adi' + (i >= 5 ? ' hs' : '') + '">' + g + '</div>').join('') + '</div>' +
     '<div class="takvim">' + hucre + '</div>' +
-    '<div class="not"><span><u style="background:#CFEBD9"></u>Gündeki sayı = o gün çalışan araç</span></div></div>' +
+    '<div class="not"><span><u style="background:#CFEBD9"></u>Gündeki sayı = o gün çalışan araç (Y = yarım gün)</span></div></div>' +
     '<div class="ipucu">Bir güne dokun, araçları seç, firmayı seçip hepsini tek seferde kaydet.<br>Aylar arasında sağa-sola kaydırarak da geçebilirsin.</div>';
 }
 function hakedisHtml() {
@@ -340,7 +340,7 @@ function hakedisHtml() {
     const acik = !!S.hAcik[f];
     const detay = acik ? l.map((r) => {
       const manuel = r.plaka === 'Fatura (manuel)';
-      const alt = manuel ? 'Elle girilen fatura' : [r.sofor, r.gun != null ? r.gun + ' gün' : null, r.fiyat != null ? tl(r.fiyat) + (r.donem ? ' / ' + String(r.donem).toLowerCase() : '') : null].filter(Boolean).join(' · ');
+      const alt = manuel ? 'Elle girilen fatura' : [r.sofor, r.gun != null ? String(r.gun).replace('.', ',') + ' gün' : null, r.fiyat != null ? tl(r.fiyat) + (r.donem ? ' / ' + String(r.donem).toLowerCase() : '') : null].filter(Boolean).join(' · ');
       return '<div class="arac-s"><div class="o"><b>' + esc(manuel ? 'Manuel fatura' : r.plaka) + '</b><span>' + esc(alt) + '</span></div>' +
         '<div class="t">' + (r.tutar == null ? '—' : tl(r.tutar)) + '</div></div>';
     }).join('') : '';
@@ -550,13 +550,14 @@ function gunPaneli(gun) {
   const sonGun = new Date(S.pYil, S.pAy, 0).getDate();
   const form = { durum: 'Ç', firma: '', firmaElle: false, bitis: gun, secili: {} };
   const dur = (p, g) => { const r = (D.puantaj[p + '|' + ya] || {})[g]; return r ? r.durum : ''; };
-  const rozet = (d) => d === 'Ç' ? '<span class="hap yesil">Ç</span>' : d === 'T' ? '<span class="hap amber">T</span>' : d === '0' ? '<span class="hap">0</span>' : '';
+  const calisti = (d) => d === 'Ç' || d === 'Y';
+  const rozet = (d) => d === 'Ç' ? '<span class="hap yesil">Ç</span>' : d === 'Y' ? '<span class="hap yesil">Y</span>' : d === 'T' ? '<span class="hap amber">T</span>' : d === '0' ? '<span class="hap">0</span>' : '';
   const satirHtml = (p) => {
     const b = D.plakaBilgi[p] || {};
     return '<label class="pl-satir"><input type="checkbox" data-p="' + esc(p) + '"><div class="o"><b>' + esc(p) + '</b><span>' + esc([b.sofor, b.firma].filter(Boolean).join(' · ') || 'şoför/firma bilgisi yok') + '</span></div>' + rozet(dur(p, gun)) + '</label>';
   };
   const bitisSecenek = []; for (let g = gun; g <= sonGun; g++) bitisSecenek.push('<option value="' + g + '">' + g + ' ' + AYLAR[S.pAy - 1] + '</option>');
-  const html = '<div class="alan"><div class="l">Durum</div>' + segHtml('p-durum', [['Ç', 'Çalıştı'], ['T', 'Tatil'], ['0', '0'], ['-', 'Sil']], 'Ç', 4) + '</div>' +
+  const html = '<div class="alan"><div class="l">Durum</div>' + segHtml('p-durum', [['Ç', 'Çalıştı'], ['Y', 'Yarım'], ['T', 'Tatil'], ['0', '0'], ['-', 'Sil']], 'Ç', 5) + '</div>' +
     '<div id="p-cal" class="alan"><label for="p-firma">Firma</label><select id="p-firma"><option value="">Seçiniz</option>' + secenekler(D.firmalar, '') + '</select></div>' +
     '<div class="alan"><label for="p-bitis">Bitiş günü (birden çok gün için)</label><select id="p-bitis">' + bitisSecenek.join('') + '</select></div>' +
     '<div class="alan" id="p-sayalan"><div class="l"><span id="p-say">0 araç seçili</span></div>' +
@@ -567,14 +568,14 @@ function gunPaneli(gun) {
     const guncelle = () => {
       kok.querySelector('#p-say').textContent = sec().length + ' araç seçili';
       kok.querySelectorAll('#p-liste input').forEach((i) => { i.checked = !!form.secili[i.dataset.p]; });
-      if (!form.firmaElle && form.durum === 'Ç') {
+      if (!form.firmaElle && calisti(form.durum)) {
         const say = {}; sec().forEach((p) => { const f = (D.plakaBilgi[p] || {}).firma; if (f) say[f] = (say[f] || 0) + 1; });
         const en = Object.keys(say).sort((a, b) => say[b] - say[a])[0] || '';
         if (D.firmalar.indexOf(en) >= 0) form.firma = en;
         kok.querySelector('#p-firma').value = form.firma;
       }
     };
-    segBagla(kok, 'p-durum', (v) => { form.durum = v; kok.querySelector('#p-cal').classList.toggle('hidden', v !== 'Ç'); });
+    segBagla(kok, 'p-durum', (v) => { form.durum = v; kok.querySelector('#p-cal').classList.toggle('hidden', !calisti(v)); });
     kok.querySelector('#p-firma').addEventListener('change', (ev) => { form.firma = ev.target.value; form.firmaElle = true; hataGoster(kok, 'p-firma', ''); });
     kok.querySelector('#p-bitis').addEventListener('change', (ev) => { form.bitis = Number(ev.target.value); });
     kok.querySelector('#p-liste').addEventListener('change', (ev) => { const i = ev.target.closest('input'); if (i) { form.secili[i.dataset.p] = i.checked; hataGoster(kok, 'p-sayalan', ''); guncelle(); } });
@@ -584,7 +585,7 @@ function gunPaneli(gun) {
       if (b.dataset.h === 'hepsi') D.plakalar.forEach((p) => { form.secili[p] = true; });
       if (b.dataset.h === 'dun') {
         if (gun === 1) bildir('Ayın ilk gününde önceki gün bu ekranda yok.', 'u');
-        else D.plakalar.forEach((p) => { if (dur(p, gun - 1) === 'Ç') form.secili[p] = true; });
+        else D.plakalar.forEach((p) => { if (calisti(dur(p, gun - 1))) form.secili[p] = true; });
       }
       guncelle();
     });
@@ -592,11 +593,11 @@ function gunPaneli(gun) {
     const kok = document.getElementById('p-govde');
     const plakalar = Object.keys(form.secili).filter((p) => form.secili[p]);
     if (!plakalar.length) { hataGoster(kok, 'p-sayalan', 'En az bir araç seç.'); return false; }
-    if (form.durum === 'Ç' && !form.firma) { hataGoster(kok, 'p-firma', 'Çalıştı için firma seçmelisin.'); return false; }
+    if (calisti(form.durum) && !form.firma) { hataGoster(kok, 'p-firma', 'Çalıştı için firma seçmelisin.'); return false; }
     const satirlar = [];
     for (let g = gun; g <= Math.max(gun, form.bitis); g++) plakalar.forEach((p) => {
       satirlar.push({ plaka: p, yil_ay: ya, gun: g, durum: form.durum,
-        firma: form.durum === 'Ç' ? form.firma : null, sofor: form.durum === 'Ç' && (D.plakaBilgi[p] || {}).sofor ? D.plakaBilgi[p].sofor : null,
+        firma: calisti(form.durum) ? form.firma : null, sofor: calisti(form.durum) && (D.plakaBilgi[p] || {}).sofor ? D.plakaBilgi[p].sofor : null,
         kaynak: 'mobil', alindi: false });
     });
     const sonuc = await kaydet({ tablo: 'puantaj', satirlar: satirlar, cakisma: 'plaka,yil_ay,gun' });
